@@ -6,7 +6,7 @@ Windows computers register themselves in the domain's DNS, Macs do not. DNS Sync
 Synology DHCP leases, finds the domain-joined Macs and keeps their A and PTR records up to
 date. No reservations needed.
 
-> **Beta:** DNS Sync is new and has been tried on few devices so far. Please run it in audit mode
+> **Note:** DNS Sync is new and has been tried on few devices so far. Please run it in audit mode
 > for a few days first and back up your Directory Server beforehand.
 
 ## Requirements
