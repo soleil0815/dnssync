@@ -1,0 +1,3 @@
+[app]
+app_name = "DNS Sync"
+app_desc = "Hält die DNS-Einträge von Macs in der Domäne aktuell"

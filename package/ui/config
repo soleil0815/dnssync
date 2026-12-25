@@ -1,0 +1,23 @@
+{
+    "app.js": {
+        "SYNO.SDS.DNSSync.Instance": {
+            "type": "app",
+            "title": "app:app_name",
+            "desc": "app:app_desc",
+            "version": "1.0.0",
+            "icon": "images/icon_{0}.png",
+            "texts": "texts",
+            "allowMultiInstance": false,
+            "allUsers": false,
+            "grantPrivilege": "local",
+            "appWindow": "SYNO.SDS.DNSSync.Window",
+            "depend": ["SYNO.SDS.DNSSync.Window"]
+        },
+        "SYNO.SDS.DNSSync.Window": {
+            "type": "lib",
+            "title": "app:app_name",
+            "icon": "images/icon_{0}.png",
+            "texts": "texts"
+        }
+    }
+}

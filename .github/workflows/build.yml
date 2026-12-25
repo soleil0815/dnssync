@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Baut das Paket und testet es.
+#   Pull Request  → Tests + Probebau (Paket als Artefakt, 7 Tage)
+#   Release       → Tests + Bau, danach wird das .spk an den Release gehängt
+name: Build & test
+
+on:
+  pull_request:
+    branches: [main]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build & test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: src/go.mod
+          cache: false
+      - name: Version
+        id: version
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.event.release.tag_name }}
+          RUN: ${{ github.run_number }}
+        run: .github/scripts/version.sh >> "$GITHUB_OUTPUT"
+      - name: Lint
+        run: |
+          shellcheck build.sh package/scripts/* .github/scripts/*
+          node --check package/ui/src/panel.js
+          node --check package/ui/src/window.js
+      - name: Build
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: ./build.sh
+      - name: Keep package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: spk
+          path: dist/*.spk
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    name: Attach to release
+    needs: build
+    if: github.event_name == 'release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: spk
+      - name: Attach package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" ./*.spk --clobber
