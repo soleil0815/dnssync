@@ -6,7 +6,7 @@ Windows-Rechner tragen sich in einer Domäne selbst im DNS ein, Macs nicht. DNS 
 die DHCP-Leases der Synology, findet die Macs der Domäne und hält deren A- und PTR-Einträge
 aktuell. Reservierungen sind dafür nicht nötig.
 
-> **Hinweis:** DNS Sync ist neu und bisher auf wenigen Geräten erprobt. Bitte erst einige Tage im
+> **Beta:** DNS Sync ist neu und bisher auf wenigen Geräten erprobt. Bitte erst einige Tage im
 > Audit-Modus laufen lassen und den Directory Server vorher sichern.
 
 ## Voraussetzungen
