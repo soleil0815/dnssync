@@ -9,28 +9,89 @@ date. No reservations needed.
 > **Beta:** DNS Sync is new and has been tried on few devices so far. Please run it in audit mode
 > for a few days first and back up your Directory Server beforehand.
 
+![Overview in audit mode: DNS Sync shows which records it would change](docs/images/audit.en.png)
+
+<sub>All images show made-up sample data.</sub>
+
 ## Requirements
 
 - DSM 7.0 or later, Intel/AMD (`x86_64`)
 - Synology Directory Server, DNS Server and DHCP Server on the same NAS
 - Macs with a computer account in the domain, in the same network as the NAS
 
-## Installation
+## Installation step by step
 
-1. Download the `.spk` file from [Releases](https://github.com/soleil0815/dnssync/releases) and choose
-   it in **Package Center → Manual Install**.
-2. Once via SSH: `sudo /var/packages/DNSSync/target/bin/dnssync setup`
-3. **Control Panel → Task Scheduler → Create → Scheduled Task → User-defined script**:
-   user `root`, daily, every 5 minutes, first run 00:00, last run **23:55**
-   (DSM suggests 00:55), script `/usr/local/dnssync/dnssync worker`
-4. Run the task once and open **DNS Sync** from the main menu.
+Steps 2 and 3 are needed because DSM does not give third-party packages root privileges. All commands
+can also be copied from the **Setup** tab in the app.
 
-Steps 2 and 3 are needed because DSM does not give packages root privileges.
+### 1. Install the package
 
-## Audit mode
+1. Download `DNSSync-x86_64-….spk` from [Releases](https://github.com/soleil0815/dnssync/releases).
+2. Open **Package Center** in DSM, click **Manual Install** at the top right and choose the file.
+3. DSM points out that the package is not from Synology. Continue with **Agree**.
 
-DNS Sync always starts in audit mode: it only shows what it would change. You can go live
-only after a successful check.
+### 2. Set up once via SSH
+
+1. Turn on SSH: **Control Panel → Terminal & SNMP → Enable SSH service**.
+2. Sign in with an administrator account, using Terminal on a Mac or the command prompt on Windows:
+   ```sh
+   ssh your-admin@ip-of-the-nas
+   ```
+3. Run this command and enter the administrator's password:
+   ```sh
+   sudo /var/packages/DNSSync/target/bin/dnssync setup
+   ```
+4. SSH can be turned off again afterwards.
+
+### 3. Create the task
+
+**Control Panel → Task Scheduler → Create → Scheduled Task → User-defined script**
+
+| Field | Value |
+| --- | --- |
+| Task | `DNS Sync` |
+| User | `root` |
+| Run on the following days | Daily |
+| First run time | `00:00` |
+| Frequency | every 5 minutes |
+| Last run time | **`23:55`** (DSM suggests 00:55, which would run the task for only one hour a day) |
+| User-defined script | `/usr/local/dnssync/dnssync worker` |
+
+Save, select the task in the list and click **Run** once.
+
+### 4. Check that everything works
+
+Open **DNS Sync** from the main menu. The **Setup** tab now says "set up and current", and the
+**Self-test** shows a green check mark everywhere.
+
+![Self-test: all checks with a green check mark](docs/images/selftest.en.png)
+
+## Usage
+
+### Just watch first: audit mode
+
+DNS Sync always starts in audit mode and only shows what it would change. The overview refreshes
+itself every 5 minutes.
+
+| Status | Meaning |
+| --- | --- |
+| **Correct** | The records are right, nothing to do. |
+| **Would change** | A record is missing or outdated. |
+| **Needs approval** | A foreign record is in the way, or the Mac shows up with a new MAC address. |
+| **Skipped** | Not a Mac in the domain. Never touched. |
+
+### Go live
+
+Once the overview has looked right for a few days, click **Go live …**. From then on, DNS Sync
+corrects missing records and its own outdated ones automatically. You can return to audit mode at any
+time in the same place. Changes already made stay in place; they are listed in the **Log**.
+
+### Approve old records
+
+Select the Macs marked "Needs approval" individually or together and approve them. Before that, DNS
+Sync shows exactly what will be created (+) and deleted (−). Usually this is needed only once per Mac.
+
+![Approving several Macs together: list of all changes before they are applied](docs/images/approve.en.png)
 
 ## Protection rules (built in)
 
