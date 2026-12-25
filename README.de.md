@@ -9,28 +9,89 @@ aktuell. Reservierungen sind dafür nicht nötig.
 > **Beta:** DNS Sync ist neu und bisher auf wenigen Geräten erprobt. Bitte erst einige Tage im
 > Audit-Modus laufen lassen und den Directory Server vorher sichern.
 
+![Übersicht im Audit-Modus: DNS Sync zeigt, welche Einträge es ändern würde](docs/images/audit.de.png)
+
+<sub>Alle Bilder zeigen erfundene Beispieldaten.</sub>
+
 ## Voraussetzungen
 
 - DSM 7.0 oder neuer, Intel/AMD (`x86_64`)
 - Synology Directory Server, DNS Server und DHCP Server auf derselben NAS
 - Macs mit Computerkonto in der Domäne, im selben Netz wie die NAS
 
-## Installation
+## Installation Schritt für Schritt
 
-1. Die `.spk`-Datei unter [Releases](https://github.com/soleil0815/dnssync/releases) herunterladen und
-   im **Paket-Zentrum → Manuelle Installation** auswählen.
-2. Einmal per SSH: `sudo /var/packages/DNSSync/target/bin/dnssync setup`
-3. **Systemsteuerung → Aufgabenplaner → Erstellen → Geplante Aufgabe → Benutzerdefiniertes
-   Skript**: Benutzer `root`, täglich, alle 5 Minuten, erste Ausführung 00:00,
-   letzte Ausführung **23:55** (DSM schlägt 00:55 vor), Skript `/usr/local/dnssync/dnssync worker`
-4. Aufgabe einmal ausführen und **DNS Sync** im Hauptmenü öffnen.
+Schritt 2 und 3 sind nötig, weil DSM fremden Paketen keine Root-Rechte gibt. Alle Befehle stehen
+auch in der App unter **Einrichtung** zum Kopieren.
 
-Schritt 2 und 3 sind nötig, weil DSM Paketen keine Root-Rechte gibt.
+### 1. Paket installieren
 
-## Audit-Modus
+1. Die Datei `DNSSync-x86_64-….spk` unter [Releases](https://github.com/soleil0815/dnssync/releases) herunterladen.
+2. In DSM das **Paket-Zentrum** öffnen, oben rechts auf **Manuelle Installation** klicken und die Datei auswählen.
+3. DSM weist darauf hin, dass das Paket nicht von Synology stammt. Mit **Zustimmen** fortfahren.
 
-DNS Sync startet immer im Audit-Modus: Es zeigt nur, was es ändern würde. Scharf schalten
-geht erst nach einer erfolgreichen Prüfung.
+### 2. Einmal per SSH einrichten
+
+1. SSH einschalten: **Systemsteuerung → Terminal & SNMP → SSH-Dienst aktivieren**.
+2. Mit einem Administratorkonto anmelden, am Mac im Terminal, unter Windows in der Eingabeaufforderung:
+   ```sh
+   ssh dein-admin@ip-der-nas
+   ```
+3. Diesen Befehl ausführen und das Passwort des Administrators eingeben:
+   ```sh
+   sudo /var/packages/DNSSync/target/bin/dnssync setup
+   ```
+4. Danach kann SSH wieder ausgeschaltet werden.
+
+### 3. Aufgabe anlegen
+
+**Systemsteuerung → Aufgabenplaner → Erstellen → Geplante Aufgabe → Benutzerdefiniertes Skript**
+
+| Feld | Eintrag |
+| --- | --- |
+| Aufgabe | `DNS Sync` |
+| Benutzer | `root` |
+| An folgenden Tagen ausführen | Täglich |
+| Erste Ausführung | `00:00` |
+| Häufigkeit | alle 5 Minuten |
+| Letzte Ausführung | **`23:55`** (DSM schlägt 00:55 vor, dann liefe die Aufgabe nur eine Stunde am Tag) |
+| Benutzerdefiniertes Skript | `/usr/local/dnssync/dnssync worker` |
+
+Speichern, die Aufgabe in der Liste markieren und einmal auf **Ausführen** klicken.
+
+### 4. Prüfen, ob alles passt
+
+**DNS Sync** im Hauptmenü öffnen. Unter **Einrichtung** steht jetzt „eingerichtet und aktuell“, und der
+**Selbsttest** zeigt überall einen grünen Haken.
+
+![Selbsttest: alle Prüfungen mit grünem Haken](docs/images/selftest.de.png)
+
+## Benutzung
+
+### Erst nur zuschauen: Audit-Modus
+
+DNS Sync startet immer im Audit-Modus und zeigt nur, was es ändern würde. Die Übersicht aktualisiert
+sich alle 5 Minuten von selbst.
+
+| Status | Bedeutung |
+| --- | --- |
+| **Stimmt** | Die Einträge sind richtig, nichts zu tun. |
+| **Würde ändern** | Ein Eintrag fehlt oder ist veraltet. |
+| **Freigabe nötig** | Ein fremder Eintrag ist im Weg, oder der Mac meldet sich mit einer neuen MAC-Adresse. |
+| **Übersprungen** | Kein Mac der Domäne. Wird nie angefasst. |
+
+### Scharf schalten
+
+Passt die Übersicht ein paar Tage lang, auf **Scharf schalten …** klicken. Ab dann korrigiert DNS Sync
+fehlende und eigene veraltete Einträge automatisch. Zurück in den Audit-Modus geht es jederzeit an
+derselben Stelle. Bereits gemachte Änderungen bleiben dabei bestehen, sie stehen im **Protokoll**.
+
+### Alte Einträge freigeben
+
+Macs mit „Freigabe nötig“ einzeln oder zusammen auswählen und freigeben. Vorher zeigt DNS Sync genau,
+was angelegt (+) und was gelöscht (−) wird. Das ist meist nur einmal pro Mac nötig.
+
+![Mehrere Macs zusammen freigeben: Liste aller Änderungen vor dem Ausführen](docs/images/approve.de.png)
 
 ## Schutzregeln (fest eingebaut)
 
