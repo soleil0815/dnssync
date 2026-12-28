@@ -7,7 +7,7 @@
 set -eu
 
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-VERSION=${VERSION:-0.9.0-0005}
+VERSION=${VERSION:-0.9.0-0006}
 ARCH=x86_64
 DIST="$ROOT/dist"
 

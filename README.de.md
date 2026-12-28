@@ -93,6 +93,20 @@ was angelegt (+) und was gelöscht (−) wird. Das ist meist nur einmal pro Mac 
 
 ![Mehrere Macs zusammen freigeben: Liste aller Änderungen vor dem Ausführen](docs/images/approve.de.png)
 
+### Macs im VPN
+
+Läuft der **VPN Server** von Synology mit OpenVPN auf derselben NAS, kann DNS Sync auch verbundene Macs
+eintragen. Dazu unter **Einstellungen** „Macs im VPN einbeziehen“ einschalten und speichern.
+
+- OpenVPN kennt nur den Benutzer, nicht das Gerät. DNS Sync fragt deshalb den Mac selbst nach seinem Namen.
+- Antwortet er nicht, hilft eine Zuordnung unter „Namen von Hand zuordnen“, z. B. `vpn:anna-mac = macbook-anna`.
+  Jeder zugeordnete Mac braucht einen eigenen VPN-Benutzer, sonst könnte ein anderes Gerät unter seinem
+  Namen landen.
+- Ein bekannter Mac braucht beim ersten Mal pro VPN-Benutzer eine Freigabe, zugeordnete Macs nicht.
+- Nach dem Trennen entfernt DNS Sync seinen Eintrag, weil OpenVPN die Adressen schnell neu vergibt.
+- Damit andere Geräte im Heimnetz den Mac erreichen, braucht der Router eine Route in das VPN-Netz über die NAS.
+- Rückwärtseinträge gibt es nur, wenn im DNS Server eine Reverse-Zone für das VPN-Netz angelegt ist.
+
 ## Schutzregeln (fest eingebaut)
 
 - Nur Macs mit Computerkonto in der Domäne, sonst nichts.
@@ -102,7 +116,7 @@ was angelegt (+) und was gelöscht (−) wird. Das ist meist nur einmal pro Mac 
   Mehrere Macs lassen sich zusammen auswählen und freigeben.
 - Meldet sich ein bekannter Mac mit einer neuen MAC-Adresse, braucht das ebenfalls eine Freigabe.
 - Lassen sich die geschützten Adressen nicht ermitteln, bricht der Lauf ab.
-- Ist ein Mac aus, bleiben seine Einträge stehen.
+- Ist ein Mac aus, bleiben seine Einträge stehen. Ausnahme: eigene Einträge auf eine VPN-Adresse.
 
 ## Aufbau
 

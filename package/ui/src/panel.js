@@ -19,12 +19,13 @@ window.DNSSyncPanel = (function () {
             abort: "Die letzte Prüfung wurde aus Sicherheitsgründen abgebrochen. Der Selbsttest zeigt, woran es liegt.",
             s_ok: "Stimmt", s_change_a: "Würde ändern", s_change_l: "Wird geändert", s_conflict: "Freigabe nötig", s_done: "Korrigiert", s_error: "Fehler", s_skip: "Übersprungen",
             r_foreign: "Hier steht ein Eintrag, den DNS Sync nicht angelegt hat.", r_newmac: "Dieser Mac meldet sich mit einer bisher unbekannten MAC-Adresse.",
+            r_newvpn: "Dieser Mac meldet sich zum ersten Mal über diesen VPN-Benutzer.", r_vpnmulti: "Dieser VPN-Benutzer ist mehrfach verbunden. Welches Gerät der Mac ist, lässt sich nicht erkennen.", r_vpngone: "Nicht mehr per VPN verbunden, der eigene Eintrag wird entfernt.",
             r_noname: "Kein Name bekannt", r_notdomain: "Nicht in der Domäne", r_windows: "Windows trägt sich selbst ein", r_notmac: "Kein Mac",
             r_protected: "Geschützt: Domänencontroller oder NAS", r_ptrprotected: "Geschützt: Rückwärtseintrag gehört einem Server", r_cname: "Name ist ein Alias (CNAME)",
             r_duplicate: "Derselbe Mac ist schon über {0} erreichbar", r_changed: "Hat sich während der Prüfung geändert, nächster Versuch beim nächsten Lauf",
             r_limit: "Kommt beim nächsten Lauf dran", r_ad: "Computerkonto nicht lesbar", r_dns: "DNS nicht lesbar", r_write: "Änderung fehlgeschlagen",
             approve: "Diese Änderung freigeben", approved: "Freigegeben, wird ausgeführt …", approveAudit: "Freigeben geht erst nach dem Scharfschalten.",
-            approveQ: "Genau diese Änderungen für {0} ausführen?", approveN: "Ausgewählte freigeben ({0})", approveNQ: "Genau diese Änderungen für {0} Macs ausführen?", selAll: "Alle auswählen", selOne: "{0} auswählen", selNew: "Macs mit unbekannter MAC-Adresse sind bei „Alle“ nicht dabei. Prüfe sie einzeln.", stale: "{0} Änderungen waren nicht mehr aktuell und wurden nicht freigegeben. Bitte noch einmal ansehen.", src_bonjour: "Name per Bonjour", src_dhcp: "Name vom DHCP", src_map: "Name aus Zuordnung", src_cache: "Name gemerkt",
+            approveQ: "Genau diese Änderungen für {0} ausführen?", approveN: "Ausgewählte freigeben ({0})", approveNQ: "Genau diese Änderungen für {0} Macs ausführen?", selAll: "Alle auswählen", selOne: "{0} auswählen", selNew: "Macs mit unbekannter MAC-Adresse oder neuem VPN-Zugang sind bei „Alle“ nicht dabei. Prüfe sie einzeln.", stale: "{0} Änderungen waren nicht mehr aktuell und wurden nicht freigegeben. Bitte noch einmal ansehen.", src_bonjour: "Name per Bonjour", src_dhcp: "Name vom DHCP", src_map: "Name aus Zuordnung", src_cache: "Name gemerkt",
             foreign: "fremd",
             setupH: "Noch ein Schritt: Abgleich einrichten", offH: "Der Abgleich meldet sich nicht", oldH: "Der Abgleich ist veraltet",
             setupP: "Pakete dürfen in DSM keine Root-Rechte haben. Den DNS-Teil startet deshalb der Aufgabenplaner.",
@@ -39,13 +40,14 @@ window.DNSSyncPanel = (function () {
             i_rem3: "Im Paket-Zentrum DNS Sync deinstallieren.", i_remN: "Fremde Einträge, deren Entfernen du freigegeben hast, werden nicht wiederhergestellt. Sie stehen im Protokoll.",
             copy: "Kopieren", copied: "Kopiert",
             testP: "Prüft alles, was DNS Sync braucht, ohne etwas zu ändern.",
-            k_tool: "samba-tool", k_conf: "Directory Server", k_leases: "DHCP-Leases", k_state: "Eigener Speicher", k_dns: "DNS-Zone", k_reverse: "Reverse-Zone", k_ad: "Computerkonten", k_protect: "Geschützte Adressen", k_server: "DNS-Server antwortet passend", k_bonjour: "Geräte mit Bonjour-Antwort",
+            k_tool: "samba-tool", k_vpn: "VPN-Verbindungen", k_conf: "Directory Server", k_leases: "DHCP-Leases", k_state: "Eigener Speicher", k_dns: "DNS-Zone", k_reverse: "Reverse-Zone", k_ad: "Computerkonten", k_protect: "Geschützte Adressen", k_server: "DNS-Server antwortet passend", k_bonjour: "Geräte mit Bonjour-Antwort",
             f_reverse: "Keine gefunden. Rückwärtseinträge werden ausgelassen.", f_bonjour: "Keines. Sind die Macs wach und im selben Netz?", f_leases: "Leer: ",
             f_server: "Der DNS-Server liefert etwas anderes als samba-tool: ",
             probeH: "Gerät nach seinem Namen fragen", probeP: "Fragt per Bonjour, so wie es der Abgleich tut.", lookH: "DNS-Eintrag nachschlagen", lookP: "Rechnername oder IP-Adresse. Gefragt wird der DNS-Server dieser NAS.",
             ask: "Fragen", noanswer: "Keine Antwort. Das Gerät schläft, ist aus oder kennt kein Bonjour.", noentry: "Kein Eintrag vorhanden.",
             ptr: "Rückwärtseinträge (PTR) mitpflegen", ptrP: "Damit zu einer IP-Adresse der richtige Name erscheint, z. B. im Druckserver.",
-            mapH: "Namen von Hand zuordnen", mapP: "Nur nötig, wenn ein Mac anders heißt als sein Computerkonto. Eine Zeile je Gerät: MAC-Adresse = Name",
+            vpn: "Macs im VPN einbeziehen (OpenVPN)", vpnP: "Für den VPN Server auf dieser NAS. Verbundene Macs sind dann unter ihrem Namen erreichbar. Nach dem Trennen verschwindet der Eintrag wieder.",
+            mapH: "Namen von Hand zuordnen", mapP: "Nur nötig, wenn ein Mac anders heißt als sein Computerkonto oder im VPN nicht auf die Namensfrage antwortet. Eine Zeile je Gerät: „MAC-Adresse = Name“ oder „vpn:Benutzer = Name“. Nimm für jeden zugeordneten Mac einen eigenen VPN-Benutzer.",
             save: "Speichern", saved: "Gespeichert",
             updH: "Automatische Updates", updP: "Diese Adresse im Paket-Zentrum unter Einstellungen → Paketquellen → Hinzufügen eintragen, Name: DNS Sync. Neue Versionen erscheinen dort, sobald es auf GitHub ein Release gibt.",
             logNone: "Noch keine Änderungen.", e_add: "Angelegt", e_del: "Entfernt", e_error: "Fehler", e_config: "Einstellung", e_approve: "Freigabe",
@@ -68,12 +70,13 @@ window.DNSSyncPanel = (function () {
             abort: "The last check was aborted for safety. The self-test shows why.",
             s_ok: "Correct", s_change_a: "Would change", s_change_l: "Changing", s_conflict: "Needs approval", s_done: "Corrected", s_error: "Error", s_skip: "Skipped",
             r_foreign: "There is a record that DNS Sync did not create.", r_newmac: "This Mac uses a MAC address not seen before.",
+            r_newvpn: "This Mac connects through this VPN user for the first time.", r_vpnmulti: "This VPN user is connected more than once. It is not clear which device is the Mac.", r_vpngone: "No longer connected via VPN, its own record is removed.",
             r_noname: "Name unknown", r_notdomain: "Not in the domain", r_windows: "Windows registers itself", r_notmac: "Not a Mac",
             r_protected: "Protected: domain controller or NAS", r_ptrprotected: "Protected: reverse record belongs to a server", r_cname: "Name is an alias (CNAME)",
             r_duplicate: "The same Mac is already reachable at {0}", r_changed: "Changed during the check, will retry on the next run",
             r_limit: "Will be handled on the next run", r_ad: "Computer account not readable", r_dns: "DNS not readable", r_write: "Change failed",
             approve: "Approve this change", approved: "Approved, being applied …", approveAudit: "You can approve this after going live.",
-            approveQ: "Apply exactly these changes for {0}?", approveN: "Approve selected ({0})", approveNQ: "Apply exactly these changes for {0} Macs?", selAll: "Select all", selOne: "Select {0}", selNew: "Macs with an unknown MAC address are not included in “all”. Check them individually.", stale: "{0} changes were no longer current and were not approved. Please review them again.", src_bonjour: "Name via Bonjour", src_dhcp: "Name from DHCP", src_map: "Name from mapping", src_cache: "Name remembered",
+            approveQ: "Apply exactly these changes for {0}?", approveN: "Approve selected ({0})", approveNQ: "Apply exactly these changes for {0} Macs?", selAll: "Select all", selOne: "Select {0}", selNew: "Macs with an unknown MAC address or a new VPN login are not included in “all”. Check them individually.", stale: "{0} changes were no longer current and were not approved. Please review them again.", src_bonjour: "Name via Bonjour", src_dhcp: "Name from DHCP", src_map: "Name from mapping", src_cache: "Name remembered",
             foreign: "foreign",
             setupH: "One more step: set up the sync task", offH: "The sync task is not responding", oldH: "The sync task is outdated",
             setupP: "DSM does not allow packages to run as root. Task Scheduler therefore starts the DNS part.",
@@ -88,13 +91,14 @@ window.DNSSyncPanel = (function () {
             i_rem3: "Uninstall DNS Sync in Package Center.", i_remN: "Foreign records whose removal you approved are not restored. They are listed in the log.",
             copy: "Copy", copied: "Copied",
             testP: "Checks everything DNS Sync needs without changing anything.",
-            k_tool: "samba-tool", k_conf: "Directory Server", k_leases: "DHCP leases", k_state: "Own storage", k_dns: "DNS zone", k_reverse: "Reverse zone", k_ad: "Computer accounts", k_protect: "Protected addresses", k_server: "DNS server answers consistently", k_bonjour: "Devices answering via Bonjour",
+            k_tool: "samba-tool", k_vpn: "VPN connections", k_conf: "Directory Server", k_leases: "DHCP leases", k_state: "Own storage", k_dns: "DNS zone", k_reverse: "Reverse zone", k_ad: "Computer accounts", k_protect: "Protected addresses", k_server: "DNS server answers consistently", k_bonjour: "Devices answering via Bonjour",
             f_reverse: "None found. Reverse records are left out.", f_bonjour: "None. Are the Macs awake and in the same network?", f_leases: "Empty: ",
             f_server: "The DNS server returns something else than samba-tool: ",
             probeH: "Ask a device for its name", probeP: "Asks via Bonjour, just like the sync does.", lookH: "Look up a DNS record", lookP: "Computer name or IP address. The DNS server of this NAS is asked.",
             ask: "Ask", noanswer: "No answer. The device is asleep, off or does not support Bonjour.", noentry: "No record found.",
             ptr: "Maintain reverse records (PTR)", ptrP: "So the right name shows up for an IP address, e.g. in a print server.",
-            mapH: "Assign names manually", mapP: "Only needed if a Mac is named differently than its computer account. One line per device: MAC address = name",
+            vpn: "Include Macs connected via VPN (OpenVPN)", vpnP: "For the VPN Server on this NAS. Connected Macs can then be reached by name. The record is removed again after disconnecting.",
+            mapH: "Assign names manually", mapP: "Only needed if a Mac is named differently than its computer account or does not answer the name query over VPN. One line per device: “MAC address = name” or “vpn:user = name”. Use a separate VPN user for each assigned Mac.",
             save: "Save", saved: "Saved",
             updH: "Automatic updates", updP: "Add this address in Package Center under Settings → Package Sources → Add, name: DNS Sync. New versions appear there once there is a release on GitHub.",
             logNone: "No changes yet.", e_add: "Created", e_del: "Removed", e_error: "Error", e_config: "Setting", e_approve: "Approval",
@@ -259,7 +263,7 @@ window.DNSSyncPanel = (function () {
         }
         function approve(rs) {
             var list = el("div", "dss-list", rs.map(function (r) {
-                return el("div", "", [el("b", "", r.host + " (" + r.ip + ")"), r.reason === "newmac" ? el("div", "dss-st conflict", T("r_newmac")) : null, actions(r)]);
+                return el("div", "", [el("b", "", r.host + " (" + r.ip + ")"), /^new/.test(r.reason) ? el("div", "dss-st conflict", T("r_" + r.reason)) : null, actions(r)]);
             }));
             var one = rs.length === 1;
             confirmBox(one ? T("approve") : T("approveN", rs.length), one ? T("approveQ", rs[0].host) : T("approveNQ", rs.length),
@@ -289,7 +293,7 @@ window.DNSSyncPanel = (function () {
                     el("p", "dss-muted", last ? T("last", when(last.time)) : T("never"))]), sw, run]));
             if (!last) { v.appendChild(el("p", "dss-muted", T("noresult"))); return; }
             if (last.aborted) { v.appendChild(el("p", "dss-st error", T("abort"))); return; }
-            var vis = rows.filter(function (r) { return showAll || r.status !== "skip" || ["ptrprotected", "cname", "duplicate"].indexOf(r.reason) >= 0; });
+            var vis = rows.filter(function (r) { return showAll || r.status !== "skip" || ["ptrprotected", "cname", "duplicate", "vpnmulti"].indexOf(r.reason) >= 0; });
             // offen = könnte jetzt freigegeben werden; Mehrfachauswahl erst ab zwei Macs
             var open = a ? [] : rows.filter(function (r) { return r.status === "conflict" && S.approved.indexOf(r.plan) < 0 && !sent[r.plan]; });
             var multi = open.length > 1;
@@ -320,10 +324,10 @@ window.DNSSyncPanel = (function () {
                     }
                     tb.appendChild(el("tr", "", [pick,
                         el("td", "", [el("b", "", r.host || r.mac), el("div", "dss-muted", [r.os || r.model, r.source ? T("src_" + r.source) : ""].filter(Boolean).join(" · "))]),
-                        el("td", "dss-num", [r.ip, el("div", "dss-muted", r.mac)]), el("td", "", c3), el("td", "", actions(r))]));
+                        el("td", "dss-num", [r.ip, el("div", "dss-muted", r.mac.replace(/^vpn:/, "VPN: "))]), el("td", "", c3), el("td", "", actions(r))]));
                 });
                 if (multi) {
-                    var easy = open.filter(function (r) { return r.reason !== "newmac"; });
+                    var easy = open.filter(function (r) { return !/^new/.test(r.reason); });
                     var picked = open.filter(function (r) { return sel[r.plan]; });
                     var all = box(easy.length > 0 && easy.every(function (r) { return sel[r.plan]; }), T("selAll"), function (on) {
                         easy.forEach(function (r) { if (on) { sel[r.plan] = 1; } else { delete sel[r.plan]; } });
@@ -383,18 +387,20 @@ window.DNSSyncPanel = (function () {
         }
 
         // ---- Einstellungen --------------------------------------------------
-        var ptr = el("input"), map = el("textarea"), savedMsg = el("span", "dss-muted");
+        var ptr = el("input"), vpn = el("input"), map = el("textarea"), savedMsg = el("span", "dss-muted");
         ptr.type = "checkbox";
+        vpn.type = "checkbox";
         map.spellcheck = false;
         map.setAttribute("aria-label", T("mapH"));
         map.placeholder = "02:00:5e:00:00:01 = mac3";
-        [ptr, map].forEach(function (x) { x.addEventListener("input", function () { dirty = true; savedMsg.textContent = ""; }); });
+        [ptr, vpn, map].forEach(function (x) { x.addEventListener("input", function () { dirty = true; savedMsg.textContent = ""; }); });
         function setCfg(part) {
-            var c = { audit: S.config.audit, ptr: S.config.ptr, map: S.config.map };
+            var c = { audit: S.config.audit, ptr: S.config.ptr, vpn: S.config.vpn, map: S.config.map };
             Object.keys(part).forEach(function (k) { c[k] = part[k]; });
             return act("config", c, function () { if ("map" in part) { dirty = false; savedMsg.textContent = T("saved"); } });
         }
         views.set.appendChild(el("div", "dss-sec", [el("label", "dss-row", [ptr, T("ptr")]), el("p", "dss-muted", T("ptrP"))]));
+        views.set.appendChild(el("div", "dss-sec", [el("label", "dss-row", [vpn, T("vpn")]), el("p", "dss-muted", T("vpnP"))]));
         views.set.appendChild(el("div", "dss-sec", [el("h3", "", T("mapH")), el("p", "dss-muted", T("mapP")), map,
             el("div", "dss-row", [btn(T("save"), function () {
                 var m = {}, bad = "";
@@ -405,13 +411,14 @@ window.DNSSyncPanel = (function () {
                     m[p[0].trim()] = p[1].trim();
                 });
                 if (bad) { showErr(T("x_map") + bad); return; }
-                setCfg({ ptr: ptr.checked, map: m });
+                setCfg({ ptr: ptr.checked, vpn: vpn.checked, map: m });
             }, true), savedMsg])]));
         views.set.appendChild(el("div", "dss-sec", [el("h3", "", T("updH")), el("p", "dss-muted", T("updP")),
             code("http://127.0.0.1:5000" + opt.sourcePath), code(opt.origin + opt.sourcePath)]));
         function renderSet() {
             if (dirty) { return; }
             ptr.checked = S.config.ptr;
+            vpn.checked = S.config.vpn;
             map.value = Object.keys(S.config.map).map(function (k) { return k + " = " + S.config.map[k]; }).join("\n");
         }
 

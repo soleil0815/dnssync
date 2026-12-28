@@ -89,7 +89,20 @@ func cleanMap(in map[string]string) (map[string]string, error) {
 	}
 	out := map[string]string{}
 	for k, v := range in {
-		mac, err := net.ParseMAC(strings.TrimSpace(k))
+		k = strings.TrimSpace(k)
+		if len(k) > len(vpnPrefix) && strings.EqualFold(k[:len(vpnPrefix)], vpnPrefix) {
+			user := strings.TrimSpace(k[len(vpnPrefix):])
+			host := strings.ToLower(strings.TrimSpace(v))
+			if !reVPNUser.MatchString(user) {
+				return nil, fmt.Errorf("ungültiger VPN-Benutzer %q", clip(user, 70))
+			}
+			if !reHost.MatchString(host) {
+				return nil, fmt.Errorf("ungültiger Name %q", clip(v, 70))
+			}
+			out[vpnID(user)] = host
+			continue
+		}
+		mac, err := net.ParseMAC(k)
 		host := strings.ToLower(strings.TrimSpace(v))
 		if err != nil || len(mac) != 6 {
 			return nil, fmt.Errorf("ungültige MAC-Adresse %q", clip(k, 40))
@@ -305,7 +318,16 @@ func syncOnce(cfg config, approved []string) *result {
 	e.checkServer()
 	res.Aborted = false
 
-	live := probeAll(leases)
+	probe := leases
+	if cfg.VPN {
+		if e.vpn, err = readVPN(now); err != nil {
+			e.check("vpn", "warn", err.Error())
+		} else {
+			e.check("vpn", "ok", fmt.Sprintf("%d – %s", len(e.vpn.Clients), e.vpn.Net))
+			probe = append(slices.Clone(leases), e.vpn.Clients...)
+		}
+	}
+	live := probeAll(probe)
 	if len(live) == 0 && len(leases) > 0 {
 		e.check("bonjour", "warn", "0")
 	} else {

@@ -31,7 +31,8 @@ const maxHostsPerRun = 25
 type config struct {
 	Audit bool              `json:"audit"`
 	PTR   bool              `json:"ptr"`
-	Map   map[string]string `json:"map"` // MAC → Rechnername
+	VPN   bool              `json:"vpn"` // OpenVPN-Verbindungen einbeziehen
+	Map   map[string]string `json:"map"` // MAC oder "vpn:<Benutzer>" → Rechnername
 }
 
 func defaultConfig() config { return config{Audit: true, PTR: true, Map: map[string]string{}} }
@@ -55,6 +56,7 @@ type row struct {
 	Detail  string   `json:"detail"`
 	Plan    string   `json:"plan"` // Kennung genau dieser Änderung (für die Freigabe)
 	Actions []action `json:"actions"`
+	gone    bool     // nicht mehr per VPN verbunden
 }
 
 type check struct {
@@ -109,6 +111,7 @@ type engine struct {
 	save     func() error // Zustand sichern; vor jeder Änderung
 	probe    func(ip string) (mdnsInfo, bool)
 	localIPs map[string]bool
+	vpn      *vpnState
 	ownHost  string
 	now      time.Time
 
@@ -280,6 +283,10 @@ func (e *engine) ptrFor(ip string) (zone, node string) {
 // plan vergleicht Soll und Ist für einen Mac und füllt Status und Änderungen.
 func (e *engine) plan(r *row) {
 	r.Actions, r.Plan, r.Status, r.Reason, r.Detail = nil, "", "", "", ""
+	if r.gone {
+		e.planGone(r)
+		return
+	}
 	fail := func(err error) { r.Actions, r.Status, r.Reason, r.Detail = nil, "error", "dns", err.Error() }
 	var adds, dels []action
 	seen := map[string]bool{}
@@ -384,7 +391,7 @@ func (e *engine) plan(r *row) {
 		}
 	}
 
-	sort.Slice(dels, func(i, j int) bool { return dels[i].key() < dels[j].key() })
+	sortActions(dels)
 	r.Actions = append(adds, dels...)
 	if len(r.Actions) == 0 {
 		r.Status = "ok"
@@ -396,16 +403,30 @@ func (e *engine) plan(r *row) {
 	r.Status = "change"
 	if r.Source != "map" && len(e.st.Macs[r.Host]) > 0 && !slices.Contains(e.st.Macs[r.Host], r.MAC) {
 		r.Status, r.Reason = "conflict", "newmac"
+		if isVPN(r.MAC) {
+			r.Reason = "newvpn"
+		}
 	}
-	h := sha256.New()
-	fmt.Fprintf(h, "%s|%s|%s\n", r.Host, r.IP, r.MAC)
 	for _, a := range r.Actions {
-		fmt.Fprintf(h, "%s|%s|%v\n", a.Op, a.key(), a.Foreign)
 		if a.Foreign && r.Status != "conflict" {
 			r.Status, r.Reason = "conflict", "foreign"
 		}
 	}
-	r.Plan = hex.EncodeToString(h.Sum(nil))[:24]
+	r.Plan = planID(r)
+}
+
+func sortActions(a []action) {
+	sort.Slice(a, func(i, j int) bool { return a[i].key() < a[j].key() })
+}
+
+// planID kennzeichnet genau diese Änderung; eine Freigabe gilt nur für sie.
+func planID(r *row) string {
+	h := sha256.New()
+	fmt.Fprintf(h, "%s|%s|%s\n", r.Host, r.IP, r.MAC)
+	for _, a := range r.Actions {
+		fmt.Fprintf(h, "%s|%s|%v\n", a.Op, a.key(), a.Foreign)
+	}
+	return hex.EncodeToString(h.Sum(nil))[:24]
 }
 
 // protectedName: Zeigt ein Eintrag auf die NAS, einen Domänencontroller oder
@@ -474,7 +495,7 @@ func (e *engine) execute(r *row) {
 		}
 		e.event(a.Op, r.Host, a.Node+"."+a.Zone+" "+a.Type+" "+a.Value)
 	}
-	if !slices.Contains(e.st.Macs[r.Host], r.MAC) {
+	if !r.gone && !slices.Contains(e.st.Macs[r.Host], r.MAC) {
 		e.st.Macs[r.Host] = append(e.st.Macs[r.Host], r.MAC)
 	}
 	r.Status, r.Reason = "done", ""
@@ -482,6 +503,17 @@ func (e *engine) execute(r *row) {
 
 // name bestimmt den Rechnernamen eines Geräts.
 func (e *engine) name(l lease, live mdnsInfo, answered bool) (host, source string) {
+	if isVPN(l.MAC) {
+		// Der Benutzername sagt nicht, welches Gerät es ist. Es zählt, was das
+		// Gerät selbst antwortet; die Zuordnung hilft nur, wenn es schweigt.
+		if answered {
+			return live.Name, "bonjour"
+		}
+		if n := cleanHost(e.cfg.Map[l.MAC]); n != "" {
+			return n, "map"
+		}
+		return "", ""
+	}
 	if n := cleanHost(e.cfg.Map[l.MAC]); n != "" {
 		return n, "map"
 	}
@@ -502,16 +534,27 @@ func (e *engine) name(l lease, live mdnsInfo, answered bool) (host, source strin
 
 func (e *engine) run(leases []lease, live map[string]mdnsInfo) {
 	var cand []*row
+	if e.vpn != nil {
+		leases = append(slices.Clone(leases), e.vpn.Clients...)
+	}
+	sessions := map[string]int{}
+	for _, l := range leases {
+		sessions[l.MAC]++
+	}
 	rows := make([]row, len(leases))
 	for i, l := range leases {
 		info, ok := live[l.IP]
-		if ok {
+		if ok && !isVPN(l.MAC) {
 			e.st.Names[l.MAC] = seenName{info.Name, e.now.Unix()}
 		}
 		r := &rows[i]
 		r.IP, r.MAC, r.Model = l.IP, l.MAC, info.Model
 		r.Host, r.Source = e.name(l, info, ok)
-		e.classify(r)
+		if isVPN(l.MAC) && r.Source == "map" && sessions[l.MAC] > 1 {
+			r.Status, r.Reason = "skip", "vpnmulti" // welches Gerät ist der Mac?
+		} else {
+			e.classify(r)
+		}
 		if r.Status == "" {
 			cand = append(cand, r)
 		}
@@ -542,8 +585,11 @@ func (e *engine) run(leases []lease, live map[string]mdnsInfo) {
 			if inA(cur, r.IP) {
 				s += 1 << 50
 			}
-			if _, ok := live[r.IP]; ok {
+			// Zu Hause erreichbar schlägt VPN, VPN schlägt eine alte Lease
+			if isVPN(r.MAC) {
 				s += 1 << 51
+			} else if _, ok := live[r.IP]; ok {
+				s += 1 << 52
 			}
 			if s > score {
 				best, score = r, s
@@ -558,9 +604,13 @@ func (e *engine) run(leases []lease, live map[string]mdnsInfo) {
 		}
 	}
 
+	gone := e.vpnGone(rows)
+	for i := range gone {
+		cand = append(cand, &gone[i])
+	}
 	changed := 0
 	for _, r := range cand {
-		if r.Status != "" {
+		if r.Status != "" && !r.gone {
 			continue
 		}
 		e.plan(r)
@@ -576,6 +626,7 @@ func (e *engine) run(leases []lease, live map[string]mdnsInfo) {
 		}
 		e.execute(r)
 	}
+	rows = append(rows, gone...)
 	for i := range rows {
 		if rows[i].Actions == nil {
 			rows[i].Actions = []action{}
