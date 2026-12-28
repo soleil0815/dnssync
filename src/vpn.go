@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -195,20 +196,26 @@ func (e *engine) vpnGone(rows []row) []row {
 	if e.vpn == nil {
 		return nil
 	}
-	known, unsure := map[string]bool{}, map[string]bool{}
+	known, unsure := map[string]bool{}, map[string]string{}
 	for _, r := range rows {
 		if r.Status != "skip" || r.Reason == "duplicate" {
 			known[r.Host] = true
 		} else if r.Reason == "noname" || r.Reason == "vpnmulti" {
-			unsure[r.IP] = true // verbunden, aber gerade nicht erkennbar
+			unsure[r.IP] = r.MAC // verbunden, aber gerade nicht erkennbar
 		}
 	}
 	gone := map[string]string{}
 	for _, o := range e.st.Owned {
 		ip := recordIP(o.record)
-		if e.vpn.Net.Contains(ip) && !known[o.Host] && !unsure[ip.String()] {
-			gone[o.Host] = ip.String()
+		if !e.vpn.Net.Contains(ip) || known[o.Host] {
+			continue
 		}
+		// Schweigt das Gerät an dieser Adresse, bleibt der Eintrag nur, wenn dort
+		// noch derselbe Benutzer verbunden ist, über den der Mac bekannt ist.
+		if id, ok := unsure[ip.String()]; ok && slices.Contains(e.st.Macs[o.Host], id) {
+			continue
+		}
+		gone[o.Host] = ip.String()
 	}
 	var out []row
 	for host, ip := range gone {
