@@ -501,3 +501,22 @@ func TestVPNMapAndProtection(t *testing.T) {
 		t.Error("leerer Benutzer akzeptiert")
 	}
 }
+
+// Ein anderer Benutzer bekommt die frei gewordene VPN-Adresse, sein Gerät
+// verrät keinen Namen: Der alte Name darf nicht auf ihn zeigen.
+func TestVPNAddressReusedByOther(t *testing.T) {
+	s := newSim(t)
+	s.cfg.Map = map[string]string{"vpn:micha": "mac3"}
+	if r := s.runVPN(nil, []lease{{MAC: "vpn:micha", IP: "10.8.0.6"}})["10.8.0.6"]; r.Status != "done" {
+		t.Fatalf("%+v", r)
+	}
+	s.runVPN(nil, []lease{{MAC: "vpn:anna", IP: "10.8.0.6"}})
+	if s.dir.has(tz, "mac3", "A", "10.8.0.6") {
+		t.Fatal("mac3 zeigt auf das Gerät von anna")
+	}
+	// micha kommt mit anderer Adresse zurück: ohne Freigabe, ohne Handarbeit
+	r := s.runVPN(nil, []lease{{MAC: "vpn:anna", IP: "10.8.0.6"}, {MAC: "vpn:micha", IP: "10.8.0.10"}})["10.8.0.10"]
+	if r.Status != "done" || !s.dir.has(tz, "mac3", "A", "10.8.0.10") {
+		t.Fatalf("%+v", r)
+	}
+}
