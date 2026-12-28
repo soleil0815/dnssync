@@ -36,7 +36,7 @@ const (
 	daemonAddr = "127.0.0.1:47392"
 	// workerRev steigt nur, wenn sich der Root-Teil ändert. Dann bittet die
 	// Oberfläche darum, "setup" noch einmal auszuführen.
-	workerRev = 3
+	workerRev = 4
 )
 
 func main() {

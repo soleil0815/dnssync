@@ -93,6 +93,19 @@ Sync shows exactly what will be created (+) and deleted (−). Usually this is n
 
 ![Approving several Macs together: list of all changes before they are applied](docs/images/approve.en.png)
 
+### Macs connected via VPN
+
+If Synology's **VPN Server** runs OpenVPN on the same NAS, DNS Sync can also register connected Macs. Turn
+on "Include Macs connected via VPN" under **Settings** and save.
+
+- OpenVPN knows only the user, not the device. DNS Sync therefore asks the Mac itself for its name.
+- If it does not answer, add an assignment under "Assign names manually", e.g. `vpn:anna-mac = macbook-anna`.
+  Each assigned Mac needs its own VPN user; otherwise another device could end up under its name.
+- A known Mac needs approval the first time it uses a VPN user; assigned Macs do not.
+- After disconnecting, DNS Sync removes its record, because OpenVPN quickly reuses addresses.
+- For other devices at home to reach the Mac, the router needs a route to the VPN network via the NAS.
+- Reverse records are only created if DNS Server has a reverse zone for the VPN network.
+
 ## Protection rules (built in)
 
 - Only Macs with a computer account in the domain, nothing else.
@@ -102,7 +115,7 @@ Sync shows exactly what will be created (+) and deleted (−). Usually this is n
   Several Macs can be selected and approved together.
 - A known Mac showing up with a new MAC address needs approval, too.
 - If the protected addresses cannot be determined, the run is aborted.
-- Records stay in place while a Mac is off.
+- Records stay in place while a Mac is off. Exception: its own records pointing to a VPN address.
 
 ## Design
 

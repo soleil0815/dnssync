@@ -4,6 +4,9 @@ package main
 
 import (
 	"errors"
+	"fmt"
+	"net/netip"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -99,19 +102,20 @@ type sim struct {
 	st   *state
 	cfg  config
 	appr map[string]bool
+	vpn  *vpnState
 }
 
 func newSim(t *testing.T) *sim {
 	c := defaultConfig()
 	c.Audit = false
-	return &sim{t, newFake(), &state{map[string]ownedRec{}, map[string]seenName{}, map[string][]string{}}, c, map[string]bool{}}
+	return &sim{t, newFake(), &state{map[string]ownedRec{}, map[string]seenName{}, map[string][]string{}}, c, map[string]bool{}, nil}
 }
 
 func (s *sim) run(live map[string]mdnsInfo, ls ...lease) map[string]row {
 	s.t.Helper()
 	res := &result{}
 	e := &engine{dir: s.dir, cfg: s.cfg, approved: s.appr, st: s.st, save: func() error { return nil }, res: res,
-		now: time.Now(), comps: map[string]*computer{}, localIPs: map[string]bool{"192.168.0.10": true}, ownHost: "nas"}
+		now: time.Now(), comps: map[string]*computer{}, localIPs: map[string]bool{"192.168.0.10": true}, ownHost: "nas", vpn: s.vpn}
 	if !e.prepare(tz) {
 		return nil
 	}
@@ -338,5 +342,162 @@ func TestDeleteOwnedOnly(t *testing.T) {
 	}
 	if len(s.dir.recs) != before || len(s.st.Owned) != 0 || s.dir.has(tz, "mac3", "A", "192.168.0.112") {
 		t.Fatal(s.dir.recs, s.st.Owned)
+	}
+}
+
+const vpnConf = `push "route 192.168.0.0 255.255.255.0"
+management /var/run/openvpn.sock unix
+server 10.8.0.0 255.255.255.0
+status /tmp/ovpn_status_2_result 30
+status-version 2
+`
+
+func vpnStatus(now time.Time, clients ...string) string {
+	t := fmt.Sprint(now.Unix())
+	s := "TITLE,OpenVPN 2.4.9 x86_64\nTIME,Mon Dec 28 10:00:00 2026," + t + "\n" +
+		"HEADER,CLIENT_LIST,Common Name,Real Address,Virtual Address,Virtual IPv6 Address,Bytes Received,Bytes Sent,Connected Since,Connected Since (time_t),Username,Client ID,Peer ID\n"
+	for _, c := range clients {
+		u, ip, _ := strings.Cut(c, "@")
+		s += "CLIENT_LIST," + u + ",203.0.113.7:50000," + ip + ",,1,2,Mon Dec 28 09:00:00 2026,1798444800," + u + ",3,0\n"
+	}
+	return s + "HEADER,ROUTING_TABLE,Virtual Address,Common Name,Real Address,Last Ref,Last Ref (time_t)\nGLOBAL_STATS,Max bcast/mcast queue length,1\nEND\n"
+}
+
+func TestVPNParse(t *testing.T) {
+	now := time.Unix(1798448400, 0)
+	pool, status, err := parseVPNConf(strings.NewReader(vpnConf))
+	if err != nil || pool.String() != "10.8.0.0/24" || status != "/tmp/ovpn_status_2_result" {
+		t.Fatal(pool, status, err)
+	}
+	c, err := parseVPNStatus([]byte(vpnStatus(now, "Michael@10.8.0.6", "fremd@192.168.0.10", "UNDEF@10.8.0.7", "leer@")), pool, now)
+	if err != nil || len(c) != 1 || c[0].MAC != "vpn:michael" || c[0].IP != "10.8.0.6" {
+		t.Fatal(c, err)
+	}
+	if _, err := parseVPNStatus([]byte(vpnStatus(now.Add(-time.Hour))), pool, now); err == nil {
+		t.Error("veraltete Datei akzeptiert")
+	}
+	if _, err := parseVPNStatus([]byte(strings.TrimSuffix(vpnStatus(now), "END\n")), pool, now); err == nil {
+		t.Error("halbe Datei akzeptiert")
+	}
+	for _, bad := range []string{"server 8.8.8.0 255.255.255.0\nstatus /x", "server 10.8.0.0 255.255.255.0\nstatus x", ""} {
+		if _, _, err := parseVPNConf(strings.NewReader(bad)); err == nil {
+			t.Errorf("akzeptiert: %q", bad)
+		}
+	}
+}
+
+func TestReadRootFile(t *testing.T) {
+	if os.Getuid() != 0 {
+		t.Skip("nur als root")
+	}
+	d := t.TempDir()
+	p := d + "/s"
+	os.WriteFile(p, []byte("x"), 0o644)
+	if _, err := readRootFile(p, 10); err != nil {
+		t.Fatal(err)
+	}
+	os.Symlink(p, d+"/link")
+	if _, err := readRootFile(d+"/link", 10); err == nil {
+		t.Error("Symlink gelesen")
+	}
+	os.Chmod(p, 0o666)
+	if _, err := readRootFile(p, 10); err == nil {
+		t.Error("für alle schreibbare Datei gelesen")
+	}
+	os.Chmod(p, 0o644)
+	os.Chown(p, 1234, 0)
+	if _, err := readRootFile(p, 10); err == nil {
+		t.Error("fremde Datei gelesen")
+	}
+}
+
+func (s *sim) runVPN(live map[string]mdnsInfo, vpn []lease, ls ...lease) map[string]row {
+	s.vpn = &vpnState{netip.MustParsePrefix("10.8.0.0/24"), vpn}
+	defer func() { s.vpn = nil }()
+	return s.run(live, ls...)
+}
+
+func TestVPNTrip(t *testing.T) {
+	s := newSim(t)
+	home := l(mA, "192.168.0.112", "mac3")
+	s.run(nil, home)
+	vc := []lease{{MAC: "vpn:michael", IP: "10.8.0.6", Expires: 1798444800}}
+
+	// Unterwegs, alte Lease noch gültig: einmalige Freigabe nötig
+	got := s.runVPN(bon("10.8.0.6", "mac3"), vc, home)
+	r := got["10.8.0.6"]
+	if r.Status != "conflict" || r.Reason != "newvpn" || got["192.168.0.112"].Reason != "duplicate" {
+		t.Fatalf("%+v", got)
+	}
+	s.appr[r.Plan] = true
+	if r = s.runVPN(bon("10.8.0.6", "mac3"), vc, home)["10.8.0.6"]; r.Status != "done" {
+		t.Fatalf("%+v", r)
+	}
+	if !s.dir.has(tz, "mac3", "A", "10.8.0.6") || s.dir.has(tz, "mac3", "A", "192.168.0.112") || s.dir.has(trz, "112", "PTR", "mac3.test.lan") {
+		t.Fatal(s.dir.recs)
+	}
+	s.appr = map[string]bool{}
+
+	// Mac schläft im Tunnel: nichts anfassen
+	n := len(s.dir.writes)
+	if r = s.runVPN(nil, vc)["10.8.0.6"]; r.Reason != "noname" || len(s.dir.writes) != n {
+		t.Fatalf("%+v %v", r, s.dir.writes[n:])
+	}
+	// Statusdatei nicht lesbar: nichts anfassen
+	if s.run(nil); len(s.dir.writes) != n {
+		t.Fatal(s.dir.writes[n:])
+	}
+	// Das iPhone desselben Benutzers bekommt die Adresse: Der Name muss weg
+	if s.runVPN(bon("10.8.0.6", "iphone"), vc); s.dir.has(tz, "mac3", "A", "10.8.0.6") || len(s.st.Owned) != 0 {
+		t.Fatal(s.dir.recs, s.st.Owned)
+	}
+	// Wieder verbunden mit anderer Adresse: jetzt ohne Freigabe
+	vc[0].IP = "10.8.0.10"
+	if r = s.runVPN(bon("10.8.0.10", "mac3"), vc)["10.8.0.10"]; r.Status != "done" {
+		t.Fatalf("%+v", r)
+	}
+	// Audit-Modus zeigt das Aufräumen nur an
+	s.cfg.Audit = true
+	n = len(s.dir.writes)
+	if r = s.runVPN(nil, nil)["10.8.0.10"]; r.Status != "change" || r.Reason != "vpngone" || len(s.dir.writes) != n {
+		t.Fatalf("%+v", r)
+	}
+	s.cfg.Audit = false
+	// Wieder zu Hause, VPN noch an: Heimnetz gewinnt
+	got = s.runVPN(map[string]mdnsInfo{"192.168.0.112": {"mac3", ""}, "10.8.0.10": {"mac3", ""}}, vc, home)
+	if got["192.168.0.112"].Status != "done" || !s.dir.has(tz, "mac3", "A", "192.168.0.112") || s.dir.has(tz, "mac3", "A", "10.8.0.10") {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestVPNMapAndProtection(t *testing.T) {
+	s := newSim(t)
+	s.cfg.Map = map[string]string{"vpn:michael": "mac3"}
+	one := lease{MAC: "vpn:michael", IP: "10.8.0.6"}
+	two := lease{MAC: "vpn:michael", IP: "10.8.0.10"}
+	got := s.runVPN(nil, []lease{one, two})
+	if got["10.8.0.6"].Reason != "vpnmulti" || len(s.dir.writes) != 0 {
+		t.Fatalf("%+v", got)
+	}
+	if r := s.runVPN(bon("10.8.0.6", "iphone"), []lease{one})["10.8.0.6"]; r.Reason != "notdomain" {
+		t.Fatalf("Antwort des Geräts muss vor der Zuordnung gelten: %+v", r)
+	}
+	if r := s.runVPN(nil, []lease{one})["10.8.0.6"]; r.Status != "done" || r.Source != "map" {
+		t.Fatalf("%+v", r)
+	}
+	n := len(s.dir.writes)
+	for _, h := range []string{"nas", "dc2", "pc1", "srv"} {
+		if r := s.runVPN(bon("10.8.0.9", h), []lease{one, {MAC: "vpn:x", IP: "10.8.0.9"}})["10.8.0.9"]; r.Status != "skip" {
+			t.Errorf("%s: %+v", h, r)
+		}
+	}
+	if len(s.dir.writes) != n {
+		t.Fatal(s.dir.writes[n:])
+	}
+	if m, err := cleanMap(map[string]string{"VPN: IHOME\\Michael": "Mac3", "02-00-5E-00-00-01": "mac2"}); err != nil || m["vpn:ihome\\michael"] != "mac3" || m["02:00:5e:00:00:01"] != "mac2" {
+		t.Error(m, err)
+	}
+	if _, err := cleanMap(map[string]string{"vpn:": "mac3"}); err == nil {
+		t.Error("leerer Benutzer akzeptiert")
 	}
 }
